@@ -1,0 +1,21 @@
+{
+  "name": "microservice-3",
+  "version": "1.0.0",
+  "description": "Node.js microservice template for Argo CD GitOps demo",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node app.js"
+  },
+  "keywords": [
+    "microservice",
+    "argocd",
+    "gitops",
+    "kubernetes"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}

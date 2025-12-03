@@ -1,0 +1,77 @@
+name: Build and Push Microservice-2
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'microservice-2/**'
+      - '.github/workflows/build-microservice-2.yaml'
+  workflow_dispatch:
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_REPOSITORY: argocd-demo/microservice-2
+  SERVICE_NAME: microservice-2
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      
+      - name: Build, tag, and push image to Amazon ECR
+        working-directory: ./${{ env.SERVICE_NAME }}
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          echo "Pushed image: $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+      
+      - name: Checkout GitOps repository
+        uses: actions/checkout@v3
+        with:
+          repository: bit-cloner/argocd-demo-gitops-manifests
+          token: ${{ secrets.GH_PAT }}
+          path: gitops-repo
+      
+      - name: Update image tag in GitOps repo (Blue cluster)
+        working-directory: ./gitops-repo
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          yq e ".image.tag = \"$IMAGE_TAG\"" -i tenants/demo-team/${{ env.SERVICE_NAME }}/blue-values.yaml
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git add tenants/demo-team/${{ env.SERVICE_NAME }}/blue-values.yaml
+          git commit -m "🚀 Update ${{ env.SERVICE_NAME }} blue cluster to $IMAGE_TAG" || echo "No changes to commit"
+          git push
+      
+      - name: Update image tag in GitOps repo (Green cluster)
+        working-directory: ./gitops-repo
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          yq e ".image.tag = \"$IMAGE_TAG\"" -i tenants/demo-team/${{ env.SERVICE_NAME }}/green-values.yaml
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git add tenants/demo-team/${{ env.SERVICE_NAME }}/green-values.yaml
+          git commit -m "🚀 Update ${{ env.SERVICE_NAME }} green cluster to $IMAGE_TAG" || echo "No changes to commit"
+          git push
